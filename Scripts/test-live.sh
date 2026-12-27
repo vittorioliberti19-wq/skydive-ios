@@ -17,6 +17,19 @@ var cursor = GlideCursor(width:720,height:1500)
     do { _ = try cursor.decode(body); fatalError("Unexpectedly accepted command") } catch {}
 }
 rejected(["type":"computer.click"])
+let duo = ScreenCanvas(screen:CGSize(width:1398,height:2034))
+precondition(duo.foldable && duo == ScreenCanvas(screen:CGSize(width:2853,height:2007)))
+precondition(!ScreenCanvas(screen:CGSize(width:1206,height:2622)).foldable && ScreenCanvas(screen:CGSize(width:1206,height:2622)).height == 1566)
+let closed = duo.content(CGSize(width:1398,height:2034)), open = duo.content(CGSize(width:2853,height:2007))
+precondition(closed == CGRect(x:180,y:0,width:720,height:1048) && open == CGRect(x:0,y:144,width:1080,height:760))
+var fold = GlideCursor(width:duo.width,height:duo.height,content:closed)
+do { let tap = try fold.decode(["type":"computer.click","x":540.0,"y":524.0]); precondition(tap == .tap(x:0.5,y:0.5)) }
+do { _ = try fold.decode(["type":"computer.click","x":100.0,"y":524.0]); fatalError("Tapped a black bar") } catch {}
+fold.show(open)
+precondition(fold.x == nil)
+do { let tap = try fold.decode(["type":"computer.click","x":270.0,"y":334.0]); precondition(tap == .tap(x:0.25,y:0.25)) }
+do { _ = try fold.decode(["type":"computer.click","x":270.0,"y":100.0]); fatalError("Tapped a black bar") } catch {}
+print("Foldable canvas, both panels and black bars passed")
 try check(#"{"type":"computer.move","x":{"absolute":340},"y":750}"#,nil)
 try check(#"{"type":"computer.click","x":{"relative":20}}"#,.tap(x:0.5,y:0.5))
 try check(#"{"type":"computer.text","text":"hello"}"#,.typeText("hello"))

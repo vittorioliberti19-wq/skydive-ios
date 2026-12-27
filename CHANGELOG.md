@@ -1,5 +1,13 @@
 # Changelog
 
+## Fork of build 76 (December 2026)
+
+- Follow the lit panel of a foldable iPhone for capture and touch.
+- Press modifier keys before their key; type Spanish text on US and Spanish layouts.
+- Accept up to 280 characters per text command.
+- Let the assistant send messages the user requests by voice.
+- Stop excluding the default route in the packet tunnel.
+
 ## 0.1.0-alpha.2
 
 - Optional `CellUseTunnel` SwiftPM product with an embedded packet-tunnel provider

@@ -33,6 +33,7 @@ actor SkydiveRenderer {
     private var pool: CVPixelBufferPool?
     private var previous: CVPixelBuffer?
     private var previousTime = Date.distantPast
+    private var content = CGRect.zero
     private let width: Int
     private let height: Int
 
@@ -48,7 +49,7 @@ actor SkydiveRenderer {
               CVPixelBufferLockBaseAddress(previous,.readOnly) == kCVReturnSuccess else { return false }
         defer { CVPixelBufferUnlockBaseAddress(previous,.readOnly) }
         guard let old = CVPixelBufferGetBaseAddress(previous) else { return false }
-        let cx = Int(point.x * Double(width)), cy = Int(point.y * Double(height))
+        let cx = Int(content.minX + point.x * content.width), cy = Int(content.minY + point.y * content.height)
         var gained = 0, lost = 0, outside = 0, samples = 0
         for y in Swift.stride(from:height/12,to:height-height/12,by:max(1,width/160)) {
             for x in Swift.stride(from:0,to:width,by:max(1,width/160)) {
@@ -72,9 +73,11 @@ actor SkydiveRenderer {
         return samples > 0 && abs(gained-lost)*10 > samples
     }
 
-    func prepare(_ image:CGImage, time:Date, compareWith:Date?, scrollEnded:Date? = nil,
+    func prepare(_ image:CGImage, in area:CGRect? = nil, time:Date, compareWith:Date?, scrollEnded:Date? = nil,
                  tapTarget: CGPoint? = nil, reference: Date? = nil) -> PreparedScreen? {
         guard !Task.isCancelled else { return nil }
+        let area = area ?? CGRect(x:0,y:0,width:width,height:height)
+        if area != content { content = area; previous = nil; previousTime = .distantPast }
         if pool == nil {
             let format: [CFString:Any] = [
                 kCVPixelBufferIOSurfacePropertiesKey:[:] as CFDictionary,
@@ -95,7 +98,12 @@ actor SkydiveRenderer {
                 space:CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo:CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
         context.setBlendMode(.copy)
-        context.draw(image,in:CGRect(x:0,y:0,width:width,height:height))
+        if area.width < Double(width) || area.height < Double(height) {
+            // Pooled buffers keep older pixels around a smaller panel.
+            context.setFillColor(CGColor(red:0,green:0,blue:0,alpha:1))
+            context.fill(CGRect(x:0,y:0,width:width,height:height))
+        }
+        context.draw(image,in:area)
         context.flush()
         // Compare two distinct post-action captures. A short minimum gap
         // avoids treating a burst of identical decoder output as settled.

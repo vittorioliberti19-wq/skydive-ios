@@ -177,6 +177,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     private var generation = UUID()
     private var device: DeviceSession?
     private var originalSize = CGSize.zero
+    private var canvas = ScreenCanvas(screen:CGSize(width:720,height:1560))
     @ObservationIgnored private let launcher = PairedLauncher()
     private var failedLaunches = Set<QuickLaunch>()
     private var leftApp = false
@@ -197,7 +198,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         contactTimeout?.cancel()
         contactTimeout = nil
         guard touching || cursor.dragStart != nil else { return }
-        cursor = GlideCursor(width:cursor.width,height:cursor.height)
+        cursor.reset()
         transition = UUID()
         frameGate.signal()
         if touching, let device { Task { try? await device.command(.releaseAllInput) } }
@@ -388,7 +389,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         transition = UUID()
         frameGate.signal()
         frameTime = .distantPast
-        cursor = GlideCursor(width:cursor.width,height:cursor.height)
+        cursor.reset()
         if armed { shareAfter = Date().addingTimeInterval(0.25) }
     }
 
@@ -443,7 +444,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
 
     func start(_ model: ProbeModel, _ account: GlideAccount, meter: Task<AccountUsage?,Never>, tappedAt: Double) {
         guard !active, model.canArmControlDemo, let session = model.session,
-              let frame = model.latestFrame, frame.image.height > frame.image.width else {
+              let frame = model.latestFrame, frame.image.height > frame.image.width ||
+                ScreenCanvas(screen:CGSize(width:frame.image.width,height:frame.image.height)).foldable else {
             message = "Connect your iPhone in portrait first."; return
         }
         active = true; message = "Connecting…"; device = session
@@ -453,7 +455,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         failedLaunches.removeAll()
         leftApp = false; checking = false; inputs = 0; receipts.removeAll()
         originalSize = CGSize(width:frame.image.width,height:frame.image.height)
-        cursor = GlideCursor(width:720,height:2*Int((360*originalSize.height/originalSize.width).rounded()))
+        canvas = ScreenCanvas(screen:originalSize)
+        cursor = GlideCursor(width:canvas.width,height:canvas.height,content:canvas.foldable ? canvas.content(originalSize) : nil)
         let id = generation
         feedback = NavigationFeedback()
         diagnostics.start(at:origin,tappedAt:tappedAt)
@@ -527,7 +530,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         try await pc.setLocalDescription(offer)
         for _ in 0..<150 where pc.iceGatheringState != .complete { try await Task.sleep(for:.milliseconds(20)) }
         try Task.checkCancellation()
-        let answer = try await account.answer(pc.localDescription?.sdp ?? offer.sdp,width:cursor.width,height:cursor.height,pairedLaunchAvailable:skydive_launch_available())
+        let answer = try await account.answer(pc.localDescription?.sdp ?? offer.sdp,width:cursor.width,height:cursor.height,foldable:canvas.foldable,pairedLaunchAvailable:skydive_launch_available())
         try Task.checkCancellation()
         try await pc.setRemoteDescription(RTCSessionDescription(type:.answer,sdp:answer))
         for _ in 0..<750 where data.readyState != .open { try await Task.sleep(for:.milliseconds(20)) }
@@ -561,6 +564,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             for await _ in signals {
                 guard !Task.isCancelled else { return }
                 let frame = model.latestFrame
+                if let frame { followPanel(frame) }
                 let state = GlideControlState.evaluate(
                     sameDevice: device != nil && model.session?.id == device?.id,
                     channelOpen: data.readyState == .open,
@@ -593,7 +597,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                         if frameTime != .distantPast {
                             transition = UUID()
                             frameGate.signal()
-                            cursor = GlideCursor(width:cursor.width,height:cursor.height)
+                            cursor.reset()
                         }
                     }
                     frameTime = .distantPast
@@ -612,7 +616,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                         && stamp.timeIntervalSince(frameTime) < 1
                     let pending = feedback.pending
                     let scroll = feedback.vertical ? pending : nil
-                    let result = await renderer.prepare(f.image,time:stamp,compareWith:compare ? frameTime : nil,
+                    let result = await renderer.prepare(f.image,in:cursor.content,time:stamp,compareWith:compare ? frameTime : nil,
                                                         scrollEnded:scroll,tapTarget:feedback.target,reference:frameTime)
                     guard !Task.isCancelled, before == transition, streaming,
                           leftApp == model.backgrounded, stamp > shareAfter,
@@ -726,6 +730,26 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 }
             }
         }
+    }
+
+    // iOS applies the layout of the first enabled keyboard to virtual keys.
+    private static var keyboardLayout: PhoneKeyboardLayout {
+        let first = UITextInputMode.activeInputModes.compactMap(\.primaryLanguage).first { $0 != "emoji" && $0 != "dictation" }
+        return first?.hasPrefix("es") == true ? .spanish : .us
+    }
+
+    // Opening or closing a foldable swaps the whole screen. Drop the contact and
+    // every command based on the other panel, then wait for a settled view.
+    private func followPanel(_ frame: RemoteDisplayFrame) {
+        let size = CGSize(width:frame.image.width,height:frame.image.height)
+        guard canvas.foldable, size != originalSize, ScreenCanvas(screen:size).foldable else { return }
+        cancelContact()
+        originalSize = size
+        cursor.show(canvas.content(size))
+        transition = UUID()
+        frameTime = .distantPast
+        feedback.began(at:Date())
+        frameGate.signal()
     }
 
     private func valid(_ f: RemoteDisplayFrame) -> Bool {
@@ -945,7 +969,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     navigated = true
                     shareAfter = lastAction.addingTimeInterval(0.35)
                     frameTime = .distantPast
-                    cursor = GlideCursor(width:cursor.width,height:cursor.height)
+                    cursor.reset()
                 } else if let action = try cursor.decode(body) {
                     issue = checking ? .safetyCheck : .inputUnavailable
                     guard !checking, let device, frameTime > lastAction else { throw GlideError("Input unavailable.") }
@@ -967,7 +991,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     scrollInFlight = kind == "computer.scroll"
                     defer { scrollInFlight = false }
                     let pace = navigated ? 1.0 : 0.65
-                    try await PhoneInputDelivery.deliver(action,settleVertical:kind != "computer.hotkey",contextIsValid:{
+                    try await PhoneInputDelivery.deliver(action,settleVertical:kind != "computer.hotkey",layout:Self.keyboardLayout,contextIsValid:{
                         self.transition == current && self.streaming && self.leftApp && model.backgrounded && model.inputReady &&
                         model.session?.id == device.id && Date().timeIntervalSince(self.frameTime) < 1.5 &&
                         model.latestFrame.map(self.valid) == true
@@ -991,7 +1015,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                         display(SessionNote(.progress,verticalScroll ? "Scrolling…" : "Checking the screen…"))
                     }
                     feedback.began(at:lastAction,vertical:verticalScroll,tap:tapped,target:tapPoint)
-                    if navigated { cursor = GlideCursor(width:cursor.width,height:cursor.height) }
+                    if navigated { cursor.reset() }
                     // Wait for a post-input image before acknowledging a tap or lift. If
                     // capture stalls, retain the guard against stale input.
                     let timeout = ContinuousClock.now.advanced(by:.milliseconds(2600))

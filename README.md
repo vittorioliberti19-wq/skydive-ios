@@ -20,6 +20,17 @@ Skydive lets you talk to your iPhone across apps. It shares the screen and micro
 > **Unofficial iOS client · v0.30.0 · Build 76**<br>
 > This independent project has no affiliation with or endorsement from OpenAI or Apple. It requires a ChatGPT account with Skydive access. The connection is experimental, and service changes can break sign-in or live sessions.
 
+## What this fork changes
+
+A modified version of [JuanQuenga/skydive-ios](https://github.com/JuanQuenga/skydive-ios), based on build 76.
+
+- **iPhone Duo** · Follows the lit screen when you open or close the phone. The original only sees and touches the outer one, so an open phone looked black.
+- **Messages** · Sends a message when you ask for it by voice. The original never sends. Purchases, deletions, permission changes and credentials stay blocked in the instructions given to the assistant.
+- **Typing** · Up to 280 characters per command, with working capitals and symbols, Spanish accents, ñ, ¿ and ¡. Supports US and Spanish (ISO) keyboards. No emoji.
+- **VPN** · Claims only the route back to the iPhone, so that a personal IKEv2 VPN may run alongside it. See the VPN note below.
+
+Tested by hand on one iPhone Duo with iOS 27.4: screen capture, touches and typing with the phone open. Sending a message in a live session and running two VPNs together have not been verified.
+
 ## First session
 
 | | On your iPhone |
@@ -41,7 +52,7 @@ Return to Skydive and tap **Done** when the screen and touch checks finish. Futu
 <details>
 <summary><strong>Using Tailscale or another VPN?</strong></summary>
 
-Skydive’s [embedded tunnel](Docs/embedded-tunnel.md) routes phone-control traffic back to the iPhone. Activating it can disconnect another VPN, including Tailscale. Stopping voice control leaves the tunnel available for the next session.
+Skydive’s [embedded tunnel](Docs/embedded-tunnel.md) routes phone-control traffic back to the iPhone. Activating it disconnects other tunnel VPNs, including Tailscale and WireGuard or OpenVPN connections. iOS treats IKEv2 as a separate, personal VPN, which may stay connected alongside Skydive. Stopping voice control leaves the tunnel available for the next session.
 
 To turn it off, open **Settings → Phone control → … → Disconnect** in Skydive. Reconnect your usual VPN if needed.
 
@@ -54,7 +65,7 @@ Use a **physical iPhone running iOS 27** with Developer Mode enabled. On the Mac
 Install Git, Python 3, XcodeGen, ripgrep and Rust via rustup. Ensure both `cargo` and `rustup` are on your path.
 
 ```sh
-git clone https://github.com/JuanQuenga/skydive-ios.git
+git clone https://github.com/vittorioliberti19-wq/skydive-ios.git
 cd skydive-ios
 cp Config/Local.xcconfig.example Config/Local.xcconfig
 ```

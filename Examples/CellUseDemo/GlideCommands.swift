@@ -1,12 +1,59 @@
+import CoreGraphics
 import Foundation
 import CellUse
+
+// The stream keeps one size for the whole session. A foldable swaps between a
+// tall and a wide panel, so its canvas fits both and centers the lit one.
+struct ScreenCanvas: Equatable {
+    let width: Int
+    let height: Int
+    let foldable: Bool
+
+    init(screen: CGSize) {
+        // Every other iPhone is far narrower than either panel of a foldable.
+        foldable = screen.width / screen.height > 0.6 && screen.width / screen.height < 1 / 0.6
+        width = foldable ? 1080 : 720
+        height = foldable ? 1048 : 2*Int((360*screen.height/screen.width).rounded())
+    }
+
+    func content(_ screen: CGSize) -> CGRect {
+        let full = CGRect(x:0,y:0,width:width,height:height)
+        guard foldable, screen.width > 0, screen.height > 0 else { return full }
+        let scale = min(full.width/screen.width,full.height/screen.height)
+        let w = min(full.width,2*(screen.width*scale/2).rounded()), h = min(full.height,2*(screen.height*scale/2).rounded())
+        return CGRect(x:(full.width-w)/2,y:(full.height-h)/2,width:w,height:h)
+    }
+}
 
 struct GlideCursor {
     let width: Int
     let height: Int
+    // The part of the canvas that shows the phone. Actions are fractions of it.
+    private(set) var content: CGRect
+    private let edges: ClosedRange<Double>
     var x: Double?
     var y: Double?
     private(set) var dragStart: CGPoint?
+
+    init(width: Int, height: Int, content: CGRect? = nil) {
+        self.width = width
+        self.height = height
+        self.content = content ?? CGRect(x:0,y:0,width:width,height:height)
+        // Toolbars sit closer to the edges on the short, wide panels.
+        edges = content == nil ? 0.055...0.95 : 0.02...0.985
+    }
+
+    mutating func reset() { self = GlideCursor(copying:self,content:content) }
+    mutating func show(_ content: CGRect) { self = GlideCursor(copying:self,content:content) }
+    private init(copying other: Self, content: CGRect) {
+        width = other.width; height = other.height; edges = other.edges
+        self.content = content
+    }
+
+    private func fraction(_ x: Double, _ y: Double) -> CGPoint? {
+        let p = CGPoint(x:(x-content.minX)/content.width,y:(y-content.minY)/content.height)
+        return (0..<1).contains(p.x) && (0..<1).contains(p.y) ? p : nil
+    }
 
     var isVerticalDrag: Bool {
         guard let start = dragStart, let x, let y else { return false }
@@ -42,9 +89,8 @@ struct GlideCursor {
         let kind = command["type"] as? String
         let invalid = GlideError("Invalid touch sequence.")
         func point(_ x: Double?, _ y: Double?) throws -> CGPoint {
-            guard let x, let y, (0...1).contains(x/Double(width)),
-                  (0.055...0.95).contains(y/Double(height)) else { throw invalid }
-            return CGPoint(x:x/Double(width),y:y/Double(height))
+            guard let x, let y, let p = fraction(x,y), (0.055...0.95).contains(p.y) else { throw invalid }
+            return p
         }
         if dragStart == nil {
             if kind == "computer.release" { throw invalid }
@@ -76,12 +122,10 @@ struct GlideCursor {
     }
 
     private func swipe(_ from: CGPoint, _ to: CGPoint) throws -> PhoneAction {
-        let action = PhoneAction.swipe(fromX:from.x/Double(width),fromY:from.y/Double(height),
-            toX:to.x/Double(width),toY:to.y/Double(height),duration:0.35)
-        guard action.inputValidationError == nil,
-              min(from.y,to.y) >= Double(height)*0.055, max(from.y,to.y) <= Double(height)*0.95 else {
-            throw GlideError("Swipe outside app area.")
-        }
+        guard let a = fraction(from.x,from.y), let b = fraction(to.x,to.y),
+              min(a.y,b.y) >= 0.055, max(a.y,b.y) <= 0.95 else { throw GlideError("Swipe outside app area.") }
+        let action = PhoneAction.swipe(fromX:a.x,fromY:a.y,toX:b.x,toY:b.y,duration:0.35)
+        guard action.inputValidationError == nil else { throw GlideError("Swipe outside app area.") }
         return action
     }
 
@@ -104,8 +148,8 @@ struct GlideCursor {
             if command["type"] as? String == "computer.move" { return nil }
             guard let a, let b, (command["button"] as? String ?? "left") == "left",
                   ((command["count"] ?? command["clicks"]) as? Int ?? 1) == 1,
-                  (0.055...0.95).contains(b/Double(height)) else { throw invalid }
-            return .tap(x:a/Double(width),y:b/Double(height))
+                  let p = fraction(a,b), edges.contains(p.y) else { throw invalid }
+            return .tap(x:p.x,y:p.y)
         case "computer.drag","computer.hold":
             let button = (command["button"] ?? command["key"]) as? String
             guard button == "left" || (button == nil && command["type"] as? String == "computer.drag") else { throw invalid }

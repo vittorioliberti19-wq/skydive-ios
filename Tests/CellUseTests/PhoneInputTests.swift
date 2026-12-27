@@ -27,7 +27,7 @@ import Testing
 
 @Test @MainActor func textPreflightRejectsWholeStringAndDoesNotPressReturn() async throws {
     var events: [PhoneInputEvent] = []
-    for text in ["", "hello\n", "helloé", String(repeating: "a", count: 33)] {
+    for text in ["", "hello\n", "hello🙂", String(repeating: "a", count: 281)] {
         do {
             try await PhoneInputDelivery.deliver(.typeText(text), contextIsValid: { true }, send: { events.append($0) }, sleep: { _ in })
             Issue.record("Unsupported text accepted")
@@ -36,6 +36,29 @@ import Testing
     #expect(events.isEmpty)
     try await PhoneInputDelivery.deliver(.typeText("Hello 20!"), contextIsValid: { true }, send: { events.append($0) }, sleep: { _ in })
     #expect(events == Array("Hello 20!").map { .character($0) })
+}
+
+@Test @MainActor func spanishTextUsesDeadKeys() async throws {
+    var events: [PhoneInputEvent] = []
+    try await PhoneInputDelivery.deliver(.typeText("¿Año É?"), contextIsValid: { true }, send: { events.append($0) }, sleep: { _ in })
+    #expect(events == [.option("?"), .character("A"), .option("n"), .character("n"), .character("o"), .character(" "),
+                       .option("e"), .character("E"), .character("?")])
+    #expect(PhoneAction.typeText(String(repeating: "ñ", count: 280)).inputValidationError == nil)
+}
+
+@Test @MainActor func spanishKeyboardUsesItsOwnKeys() async throws {
+    var events: [PhoneInputEvent] = []
+    try await PhoneInputDelivery.deliver(.typeText("¿Año é @?"), layout: .spanish, contextIsValid: { true }, send: { events.append($0) }, sleep: { _ in })
+    #expect(events == [.character("+"), .character("A"), .character(";"), .character("o"), .character(" "),
+                       .character("'"), .character("e"), .character(" "), .option("2"), .character("_")])
+    for scalar in 32...126 where scalar != 92 {
+        #expect(PhoneInputEvent.strokes(Character(UnicodeScalar(scalar)!), layout: .spanish) != nil)
+    }
+    events = []
+    await #expect(throws: (any Error).self) {
+        try await PhoneInputDelivery.deliver(.typeText("a\\"), layout: .spanish, contextIsValid: { true }, send: { events.append($0) }, sleep: { _ in })
+    }
+    #expect(events.isEmpty)
 }
 
 @Test @MainActor func changedContextStopsTextWithoutReplayingPrefix() async {

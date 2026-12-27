@@ -71,7 +71,7 @@ working probe demonstrates 60-image plus four-decision progress accounting.
 Tap, swipe and text each use a decision tied to a fresh portrait screenshot.
 The runner checks input limits and timeouts, and stops when delivery is uncertain.
 Swipe accepts normalized endpoints and 0.2...1-second duration. Text accepts
-1...32 printable US-ASCII characters, with no Return, using the US HID layout.
+1...280 printable US-ASCII or Spanish characters, with no Return, using the US HID layout.
 The host/user must focus the intended text field and keep portrait orientation
 locked. App identity and field focus are not inferred by this transport.
 

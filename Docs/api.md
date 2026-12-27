@@ -35,7 +35,7 @@ Supported actions:
   The adapter maps them to the supplied image's pixel dimensions.
 - `.swipe(fromX:fromY:toX:toY:duration:)`: normalized endpoints, 0.2...1 seconds.
   Twelve paced move/release updates follow touch-down.
-- `.typeText(_:)`: 1...32 printable US-ASCII characters using HID key taps.
+- `.typeText(_:)`: 1...280 printable US-ASCII or Spanish characters using HID key taps.
   The entire string is validated before input. Requires an English (US) keyboard
   layout and an already focused editable field. No Unicode, paste or implicit Return.
 - `.wait(seconds:)`: a finite interval from 0.1 through 5 seconds, followed by

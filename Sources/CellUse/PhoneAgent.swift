@@ -4,7 +4,7 @@ import Foundation
 public enum PhoneAction: Codable, Sendable, Equatable {
     case tap(x: Double, y: Double)
     case swipe(fromX: Double, fromY: Double, toX: Double, toY: Double, duration: Double)
-    /// Printable US-ASCII only, 1...32 characters. No implicit Return.
+    /// Printable US-ASCII plus Spanish letters and marks, 1...280 characters. No implicit Return.
     case typeText(String)
     case wait(seconds: Double)
     case finish
@@ -24,7 +24,7 @@ extension PhoneAction {
         case let .swipe(x, y, endX, endY, duration):
             return point(x, y) && point(endX, endY) && (x != endX || y != endY) && duration.isFinite && (0.2...1).contains(duration) ? nil : "invalidSwipe"
         case let .typeText(text):
-            return (1...32).contains(text.utf8.count) && text.utf8.allSatisfy { (32...126).contains($0) } ? nil : "unsupportedText"
+            return (1...280).contains(text.count) && text.allSatisfy { PhoneInputEvent.strokes($0) != nil } ? nil : "unsupportedText"
         case .wait, .finish: return "notInput"
         }
     }

@@ -28,7 +28,8 @@ open class CellUsePacketTunnelProvider: NEPacketTunnelProvider, @unchecked Senda
                                          subnetMasks: ["255.255.255.255"])
                 ipv4.includedRoutes = [NEIPv4Route(destinationAddress: configuration.deviceAddress,
                                                   subnetMask: "255.255.255.255")]
-                ipv4.excludedRoutes = [.default()]
+                // Claim only the peer route. Excluding the default route could make
+                // other traffic bypass a Personal VPN (IKEv2) running alongside.
                 settings.ipv4Settings = ipv4
                 settings.mtu = 1500
                 // No DNS, IPv6 or default-route interception; no external server.

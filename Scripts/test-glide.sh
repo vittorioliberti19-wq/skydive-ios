@@ -9,7 +9,7 @@ import Foundation
 import CellUse
 precondition(GlideCommand.local("Scroll down.") == .swipe(fromX:0.5,fromY:0.73,toX:0.5,toY:1.05-0.73,duration:0.5))
 precondition(GlideCommand.local("TYPE Hello") == .typeText("Hello"))
-precondition(GlideCommand.local("Type " + String(repeating:"x",count:33)) == nil)
+precondition(GlideCommand.local("Type " + String(repeating:"x",count:281)) == nil)
 precondition(GlideCommand.local("send email") == nil)
 func parse(_ json: String) -> PhoneAction? {
     try? JSONDecoder().decode(GlideAgent.Reply.self, from: Data(json.utf8)).validated()
